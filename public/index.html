@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Louie's Gallery</title>
+  <meta name="description" content="Skinny Louie event photos. Find yours, save your favs, download them.">
+  <meta name="theme-color" content="#fcf8f8">
+  <meta property="og:title" content="Louie's Gallery">
+  <meta property="og:description" content="Skinny Louie event photos. Find yours and download them.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23911927' d='M12 21.6 3.4 13A5.6 5.6 0 0 1 12 5.7a5.6 5.6 0 0 1 8.6 7.3z'/%3E%3C/svg%3E">
+  <link rel="preload" href="fonts/Liberator-Medium.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <header class="hdr" id="hdr">
+    <a class="hdr__cell hdr__logo" href="#/" aria-label="Louie's Gallery, home">LOUIE’S GALLERY</a>
+    <span class="hdr__cell hdr__spacer"></span>
+    <span class="hdr__cell hdr__spacer"></span>
+    <span class="hdr__cell hdr__spacer"></span>
+    <span class="hdr__cell hdr__spacer"></span>
+    <button class="hdr__cell hdr__btn" type="button" data-view="grid" aria-label="Grid view">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="2" width="9" height="9"/><rect x="13" y="2" width="9" height="9"/><rect x="2" y="13" width="9" height="9"/><rect x="13" y="13" width="9" height="9"/></svg>
+    </button>
+    <button class="hdr__cell hdr__btn" type="button" data-view="list" aria-label="List view">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="1" y="3.5" width="2.4" height="2"/><rect x="5.5" y="3.5" width="17.5" height="2"/><rect x="1" y="11" width="2.4" height="2"/><rect x="5.5" y="11" width="17.5" height="2"/><rect x="1" y="18.5" width="2.4" height="2"/><rect x="5.5" y="18.5" width="17.5" height="2"/></svg>
+    </button>
+    <span class="hdr__cell hdr__spacer"></span>
+    <a class="hdr__cell hdr__btn hdr__fav" href="#/favs" aria-label="Your favs">
+      <svg viewBox="1.63 3.15 20.74 18.25" aria-hidden="true"><path d="M12 21.4 3.3 12.8a5.7 5.7 0 0 1 0-8 5.6 5.6 0 0 1 8 0l.7.7.7-.7a5.6 5.6 0 0 1 8 0 5.7 5.7 0 0 1 0 8z"/></svg>
+    </a>
+  </header>
+
+  <main class="panel" id="main" aria-live="polite">
+    <p class="state">LOADING…</p>
+  </main>
+
+  <!-- Download single image -->
+  <div class="dim" id="dlg-confirm" hidden>
+    <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dlg-confirm-title">
+      <h2 class="dialog__title" id="dlg-confirm-title">DOWNLOAD IMAGE?</h2>
+      <div class="dialog__btns">
+        <button class="btn btn--line" type="button" data-close>NO</button>
+        <button class="btn btn--fill" type="button" id="dlg-confirm-yes">YES</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Download all favs -->
+  <div class="dim" id="dlg-email" hidden>
+    <form class="modal" id="email-form" role="dialog" aria-modal="true" aria-labelledby="dlg-email-title" novalidate>
+      <h2 class="modal__title" id="dlg-email-title">DOWNLOAD IMAGES</h2>
+      <p class="modal__text mono" id="email-copy">YOUR EMAIL WILL BE USED <br class="br-m">TO NOTIFY YOU <br class="br-d">WHEN THE FILES <br class="br-m">ARE READY FOR DOWNLOAD</p>
+      <input class="pill mono" type="email" name="email" id="email-input" placeholder="Enter your email" autocomplete="email" required>
+      <button class="btn btn--fill btn--big" type="submit" id="email-submit">GET MY PICS</button>
+      <p class="modal__status mono" id="email-status" role="status"></p>
+    </form>
+  </div>
+
+  <script src="js/config.js"></script>
+  <script src="js/zip.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
