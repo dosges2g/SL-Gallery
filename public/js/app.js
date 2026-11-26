@@ -32,7 +32,10 @@
     signature: "",
     view: store.get("louie:view", "grid") === "list" ? "list" : "grid",
     favs: new Set(store.get("louie:favs", [])),
-    lastRoute: ""
+    lastRoute: "",
+    folderPos: {},               // day id -> {fx, y} after a drag (until reload)
+    orders: {},                  // route -> photo keys after a drag (until reload)
+    dragging: false
   };
 
   const isTouch = window.matchMedia("(hover: none)").matches;
@@ -109,7 +112,7 @@
       state.favs.forEach((k) => { if (!state.photos.has(k)) { state.favs.delete(k); pruned = true; } });
       if (pruned) saveFavs();
 
-      if (!silent || changed) render({ keepScroll: silent });
+      if ((!silent || changed) && !state.dragging) render({ keepScroll: silent });
     } catch (err) {
       console.error(err);
       if (!silent) { state.failed = true; render(); }
@@ -154,8 +157,6 @@
     if (routeKey !== state.lastRoute) {
       window.scrollTo(0, 0);
       state.lastRoute = routeKey;
-      document.title = r.name === "day" ? `${dayLabel(r.id)} · Louie's Gallery`
-        : r.name === "favs" ? "Your favs · Louie's Gallery" : "Louie's Gallery";
     } else if (opts.keepScroll) {
       window.scrollTo(0, y);
     }
@@ -182,31 +183,80 @@
       return;
     }
 
-    // scattered folders, stable positions
-    const mobile = isMobile();
-    const cols = mobile ? 1 : Math.min(5, Math.max(3, days.length));
-    const slotH = mobile ? 1.24 : days.length <= 5 ? 3.7 : 3.0;   // in cell widths
-    const top = mobile ? 0.85 : 0.75;
-    const rows = Math.ceil(days.length / cols);
-    const html = days.map((d, i) => {
-      const rnd = seeded(d.id);
-      const col = i % cols;
-      const row = Math.floor(i / cols);
-      let fx, fy;
-      if (mobile) {
-        fx = i % 2 === 0 ? 0.04 + rnd() * 0.32 : 0.55 + rnd() * 0.4;
-        fy = top + row * slotH + rnd() * 0.15;
-      } else {
-        fx = (col + 0.1 + rnd() * 0.8) / cols;
-        fy = top + row * slotH + rnd() * (slotH - 1.15);
-      }
-      return `<a class="folder" href="#/day/${encodeURIComponent(d.id)}" ` +
-        `style="left:calc((100% - var(--folder-w)) * ${fx.toFixed(4)});top:calc(var(--cw) * ${fy.toFixed(3)})">` +
+    // scattered folders over the Skinny Louie watermark (positions: layoutFolders)
+    main.innerHTML =
+      '<img class="watermark" src="/img/SL-logo.svg" alt="" aria-hidden="true" draggable="false">' +
+      '<div class="folders">' + days.map((d) =>
+        `<a class="folder" data-id="${esc(d.id)}" href="#/day/${encodeURIComponent(d.id)}" draggable="false">` +
         `<span class="folder__icon">${ICON.folder}</span>` +
-        `<span class="folder__label">${esc(dayLabel(d.id))}</span></a>`;
-    }).join("");
-    const height = top + rows * slotH + (mobile ? 0.3 : 0.2);
-    main.innerHTML = `<div class="folders" style="height:calc(var(--cw) * ${height.toFixed(3)})">${html}</div>`;
+        `<span class="folder__label">${esc(dayLabel(d.id))}</span></a>`
+      ).join("") + "</div>";
+
+    const wm = $(".watermark", main);
+    let done = false;
+    const go = () => { if (!done) { done = true; layoutFolders(); } };
+    if (wm.complete) { if (!wm.naturalWidth) wm.remove(); go(); }
+    else {
+      wm.addEventListener("load", go, { once: true });
+      wm.addEventListener("error", () => { wm.remove(); go(); }, { once: true });
+      setTimeout(go, 1200);            // don't wait forever for the logo
+    }
+  }
+
+  // Random but stable positions. The first 6 folders never sit on the logo.
+  function layoutFolders() {
+    const box = $(".folders", main);
+    if (!box) return;
+    const folders = $$(".folder", box);
+    if (!folders.length) return;
+
+    const W = box.clientWidth;
+    const fw = folders[0].querySelector(".folder__icon").getBoundingClientRect().width;
+    const fh = folders[0].offsetHeight;
+    const bw = fw * 1.9;                       // folder + its label, as laid out
+    const gap = fw * 0.25;
+    const hdr = $("#hdr").getBoundingClientRect().height;
+    const boxTop = box.getBoundingClientRect().top + window.scrollY;
+
+    let logo = null;
+    const wm = $(".watermark", main);
+    if (wm && wm.naturalWidth) {
+      const r = wm.getBoundingClientRect();
+      logo = { x: r.left - box.getBoundingClientRect().left, y: r.top - boxTop, w: r.width, h: r.height };
+    }
+    const hit = (a, b, m) => a.x < b.x + b.w + m && a.x + a.w + m > b.x && a.y < b.y + b.h + m && a.y + a.h + m > b.y;
+
+    let H = Math.max(window.innerHeight - hdr - gap, fh * 3);
+    let spots = null;
+    for (let round = 0; round < 8 && !spots; round++) {
+      const placed = [];
+      let ok = true;
+      for (let i = 0; i < folders.length && ok; i++) {
+        const rnd = seeded(folders[i].dataset.id + ":" + round);
+        let spot = null;
+        for (let a = 0; a < 150 && !spot; a++) {
+          const r = { x: gap + rnd() * Math.max(1, W - bw - gap * 2), y: gap + rnd() * Math.max(1, H - fh - gap * 2), w: bw, h: fh };
+          if (i < 6 && logo && hit(r, logo, gap)) continue;
+          if (placed.some((p) => hit(r, p, gap * 0.5))) continue;
+          spot = r;
+        }
+        if (spot) placed.push(spot); else ok = false;
+      }
+      if (ok) spots = placed; else H *= 1.3;
+    }
+    if (!spots) spots = folders.map((f, i) => ({ x: gap, y: gap + i * (fh + gap), w: bw, h: fh }));
+
+    box.style.height = H + "px";
+    folders.forEach((f, i) => {
+      const saved = state.folderPos[f.dataset.id];
+      let x = spots[i].x + fw * 0.45, y = spots[i].y;     // style left = icon's left edge
+      if (saved) { x = saved.fx * W; y = saved.y; }
+      x = Math.min(Math.max(x, fw * 0.45), W - fw * 1.45);
+      y = Math.min(Math.max(y, 0), H - fh);
+      f.style.left = x + "px";
+      f.style.top = y + "px";
+    });
+    box.classList.add("is-ready");
   }
 
   function renderDay(id) {
@@ -223,7 +273,7 @@
       return;
     }
     const photos = day.photos.map((p) => state.photos.get(p.key));
-    main.innerHTML = head + (state.view === "list" ? listHTML(photos, false) : masonryHTML(photos, false));
+    main.innerHTML = head + (state.view === "list" ? listHTML(photos, false) : masonryHTML(ordered(photos), false));
   }
 
   function renderFavs() {
@@ -242,7 +292,7 @@
       main.innerHTML = head + '<p class="state">NO FAVS YET<small>Tap the heart on any photo to save it here.</small></p>';
       return;
     }
-    main.innerHTML = head + (state.view === "list" ? listHTML(photos, true) : masonryHTML(photos, true));
+    main.innerHTML = head + (state.view === "list" ? listHTML(photos, true) : masonryHTML(ordered(photos), true));
   }
 
   function favButton(p, inFavs) {
@@ -258,22 +308,33 @@
 
   function imgTag(p) {
     const w = p.w || 4, h = p.h || 5;
-    return `<img src="${thumbUrl(p)}" width="${w}" height="${h}" loading="lazy" decoding="async" alt="${esc(p.name)}">`;
+    return `<img src="${thumbUrl(p)}" width="${w}" height="${h}" loading="lazy" decoding="async" draggable="false" alt="${esc(p.name)}">`;
+  }
+
+  // photos in the order the visitor dragged them into (this route, until reload)
+  function routeKey() { const r = route(); return r.name + ":" + (r.id || ""); }
+  function ordered(photos) {
+    const ord = state.orders[routeKey()];
+    if (!ord) return photos;
+    const byKey = new Map(photos.map((p) => [p.key, p]));
+    const out = ord.filter((k) => byKey.has(k)).map((k) => byKey.get(k));
+    photos.forEach((p) => { if (!ord.includes(p.key)) out.push(p); });
+    return out;
+  }
+
+  // Reading order: photo 1, 2, 3, 4 across the first row, 5, 6, 7, 8 in the
+  // next one… so moving a photo shifts the following ones one place along.
+  function masonryColumns(photos) {
+    const cols = Array.from({ length: masonryCols() }, () => ({ items: [] }));
+    photos.forEach((p, i) => cols[i % cols.length].items.push(p));
+    return cols;
   }
 
   function masonryHTML(photos, inFavs) {
-    const n = masonryCols();
-    const cols = Array.from({ length: n }, () => ({ h: 0, items: [] }));
-    photos.forEach((p) => {
-      const ratio = p.w && p.h ? p.h / p.w : 1.25;
-      let c = cols[0];
-      for (const col of cols) if (col.h < c.h - 0.02) c = col;
-      c.items.push(p);
-      c.h += ratio + 0.08;
-    });
+    const cols = masonryColumns(photos);
     return '<div class="masonry">' + cols.map((c) =>
       '<div class="masonry__col">' + c.items.map((p) =>
-        `<figure class="tile" data-key="${esc(p.key)}">${imgTag(p)}` +
+        `<figure class="tile" data-key="${esc(p.key)}" draggable="false">${imgTag(p)}` +
         `<div class="tile__ov">${favButton(p, inFavs)}${dlButton(p)}</div></figure>`
       ).join("") + "</div>"
     ).join("") + "</div>";
@@ -409,23 +470,50 @@
     if (!photos.length) { closeOverlays(); return; }
 
     btn.disabled = true;
+    btn.textContent = "SENDING…";
     status.textContent = "";
 
-    fetch("/api/email", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ email, count: photos.length })
-    }).catch(() => {});
+    // 1) normal way: we email a link to a zip made by the server
+    let data = null;
+    try {
+      const res = await fetch("/api/request-zip", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ email, keys: photos.map((p) => p.key) })
+      });
+      data = await res.json().catch(() => null);
+      if (!res.ok) data = null;
+    } catch (err) { data = null; }
 
+    if (data && data.sent) {
+      btn.textContent = "CHECK YOUR INBOX";
+      status.textContent = "We’ve sent you the download link. Check spam if you don’t see it.";
+      setTimeout(closeOverlays, 4500);
+      return;
+    }
+
+    // 2) email not available → start the server zip download right away
+    if (data && data.link) {
+      btn.textContent = "DOWNLOADING…";
+      status.textContent = isIOS ? "The zip will be in the Files app." : "Your zip is downloading.";
+      window.location.href = data.link;
+      setTimeout(closeOverlays, 3500);
+      return;
+    }
+
+    // 3) last resort: build the zip in the browser
+    await browserZip(photos, btn, status);
+  }
+
+  async function browserZip(photos, btn, status) {
     try {
       if (photos.length === 1) {
         btn.textContent = "PREPARING…";
         saveBlob(await fetchBlob(fullUrl(photos[0])), photos[0].name);
       } else {
         const files = new Array(photos.length);
-        let done = 0;
+        let done = 0, next = 0;
         btn.textContent = `PREPARING 0/${photos.length}`;
-        let next = 0;
         async function worker() {
           while (next < photos.length) {
             const i = next++;
@@ -463,6 +551,194 @@
     if (lastFocus && lastFocus.focus) lastFocus.focus({ preventScroll: true });
   }
   const overlayOpen = () => $$(".dim").some((d) => !d.hidden);
+
+  /* ---------- drag & drop (grid view only) ----------
+     Folders: move them anywhere on the home (back in place on reload).
+     Photos: pick one and drop it before/after another; the rest reflow.
+     Mouse: drag after moving 6px. Touch: press and hold, then drag. */
+  let drag = null;
+  let swallowClick = false;
+
+  // current order = reading order (row by row), not DOM order (column by column)
+  function photoOrder() {
+    const cols = $$(".masonry__col", main).map((c) => $$(".tile", c));
+    const out = [];
+    for (let r = 0; cols.some((c) => c[r]); r++) cols.forEach((c) => c[r] && out.push(c[r].dataset.key));
+    return out;
+  }
+
+  function relayoutMasonry(keys) {
+    const wrap = $(".masonry", main);
+    if (!wrap) return;
+    const nodes = new Map($$(".tile", wrap).map((t) => [t.dataset.key, t]));
+    const first = new Map();
+    nodes.forEach((n, k) => first.set(k, n.getBoundingClientRect()));
+
+    const cols = masonryColumns(keys.map((k) => state.photos.get(k)).filter(Boolean));
+    const colEls = $$(".masonry__col", wrap);
+    cols.forEach((c, i) => c.items.forEach((p) => colEls[i] && colEls[i].appendChild(nodes.get(p.key))));
+
+    nodes.forEach((n, k) => {                       // FLIP: glide to the new spot
+      const a = first.get(k), b = n.getBoundingClientRect();
+      const dx = a.left - b.left, dy = a.top - b.top;
+      if (!dx && !dy) return;
+      n.style.transition = "none";
+      n.style.transform = `translate(${dx}px, ${dy}px)`;
+      n.getBoundingClientRect();
+      n.style.transition = "transform .28s cubic-bezier(.2,.7,.2,1)";
+      n.style.transform = "";
+      n.addEventListener("transitionend", () => { n.style.transition = ""; }, { once: true });
+    });
+  }
+
+  function onPointerDown(e) {
+    if (state.view !== "grid" || drag || (e.pointerType === "mouse" && e.button !== 0)) return;
+    if (e.target.closest("button")) return;
+    const folder = e.target.closest(".folders .folder");
+    const tile = folder ? null : e.target.closest(".masonry .tile");
+    if (!folder && !tile) return;
+    if (e.pointerType === "mouse") e.preventDefault();     // no text selection / native drag
+
+    drag = { el: folder || tile, kind: folder ? "folder" : "tile", id: e.pointerId, type: e.pointerType,
+             x0: e.clientX, y0: e.clientY, sy0: window.scrollY, x: e.clientX, y: e.clientY, active: false };
+    if (e.pointerType !== "mouse") drag.timer = setTimeout(() => startDrag(), 330);
+
+    document.addEventListener("pointermove", onPointerMove, { passive: false });
+    document.addEventListener("pointerup", onPointerUp);
+    document.addEventListener("pointercancel", onPointerUp);
+  }
+
+  function startDrag() {
+    if (!drag || drag.active) return;
+    drag.active = true;
+    state.dragging = true;
+    document.body.classList.add("is-dragging");
+    $$(".tile.is-active", main).forEach((t) => t.classList.remove("is-active"));
+    if (drag.type !== "mouse" && navigator.vibrate) navigator.vibrate(12);
+
+    if (drag.kind === "folder") {
+      const box = $(".folders", main);
+      drag.W = box.clientWidth;
+      drag.H = box.clientHeight;
+      drag.fw = drag.el.querySelector(".folder__icon").getBoundingClientRect().width;
+      drag.fh = drag.el.offsetHeight;
+      drag.l0 = parseFloat(drag.el.style.left) || 0;
+      drag.t0 = parseFloat(drag.el.style.top) || 0;
+      drag.el.classList.add("is-dragging");
+      drag.el.style.zIndex = String(10 + (++startDrag.z || (startDrag.z = 1)));
+    } else {
+      const r = drag.el.getBoundingClientRect();
+      const ghost = drag.el.cloneNode(true);
+      ghost.classList.add("tile--ghost");
+      ghost.classList.remove("is-active");
+      ghost.style.width = r.width + "px";
+      ghost.style.left = r.left + "px";
+      ghost.style.top = r.top + "px";
+      document.body.appendChild(ghost);
+      drag.ghost = ghost;
+      drag.offX = drag.x0 - r.left;
+      drag.offY = drag.y0 - r.top;
+      drag.el.classList.add("is-placeholder");
+      drag.order = photoOrder();
+      autoScroll();
+    }
+    moveDrag();
+  }
+
+  function onPointerMove(e) {
+    if (!drag || e.pointerId !== drag.id) return;
+    drag.x = e.clientX;
+    drag.y = e.clientY;
+    if (!drag.active) {
+      const moved = Math.hypot(drag.x - drag.x0, drag.y - drag.y0);
+      if (drag.type === "mouse") { if (moved > 6) startDrag(); }
+      else if (moved > 10) cancelDrag();                 // finger scrolls the page
+      return;
+    }
+    e.preventDefault();
+    moveDrag();
+  }
+
+  // stop the page from scrolling while a finger drags
+  document.addEventListener("touchmove", (e) => { if (drag && drag.active) e.preventDefault(); }, { passive: false });
+  main.addEventListener("dragstart", (e) => e.preventDefault());
+  main.addEventListener("contextmenu", (e) => { if (drag) e.preventDefault(); });
+
+  function moveDrag() {
+    if (!drag || !drag.active) return;
+    if (drag.kind === "folder") {
+      const dx = drag.x - drag.x0;
+      const dy = drag.y - drag.y0 + (window.scrollY - drag.sy0);
+      const x = Math.min(Math.max(drag.l0 + dx, drag.fw * 0.45), drag.W - drag.fw * 1.45);
+      const y = Math.min(Math.max(drag.t0 + dy, 0), drag.H - drag.fh);
+      drag.el.style.left = x + "px";
+      drag.el.style.top = y + "px";
+      return;
+    }
+    drag.ghost.style.transform = `translate3d(${drag.x - drag.offX - parseFloat(drag.ghost.style.left)}px, ${drag.y - drag.offY - parseFloat(drag.ghost.style.top)}px, 0) rotate(2deg) scale(1.03)`;
+    if (Date.now() < (drag.lockUntil || 0)) return;      // let the reflow finish first
+    const under = document.elementFromPoint(drag.x, drag.y);
+    const target = under && under.closest(".masonry .tile");
+    if (!target || target === drag.el) { drag.last = null; return; }
+    if (target.dataset.key === drag.last) return;
+    drag.last = target.dataset.key;
+    // the dragged photo takes the target's place; the ones in between shift one step
+    const key = drag.el.dataset.key;
+    const order = drag.order.slice();
+    const from = order.indexOf(key);
+    const to = order.indexOf(target.dataset.key);
+    if (from < 0 || to < 0 || from === to) return;
+    order.splice(from, 1);
+    order.splice(to, 0, key);
+    drag.order = order;
+    state.orders[routeKey()] = order;
+    drag.lockUntil = Date.now() + 300;
+    relayoutMasonry(order);
+  }
+
+  function autoScroll() {
+    if (!drag || !drag.active || drag.kind !== "tile") return;
+    const edge = 70, vh = window.innerHeight;
+    const v = drag.y < edge + 60 ? -(edge + 60 - drag.y) / 4 : drag.y > vh - edge ? (drag.y - (vh - edge)) / 4 : 0;
+    if (v) { window.scrollBy(0, v); drag.last = null; moveDrag(); }
+    requestAnimationFrame(autoScroll);
+  }
+
+  function onPointerUp(e) {
+    if (!drag || (e && e.pointerId !== drag.id)) return;
+    const d = drag;
+    clearTimeout(d.timer);
+    if (d.active) {
+      swallowClick = true;
+      setTimeout(() => { swallowClick = false; }, 60);
+      if (d.kind === "folder") {
+        d.el.classList.remove("is-dragging");
+        state.folderPos[d.el.dataset.id] = { fx: parseFloat(d.el.style.left) / d.W, y: parseFloat(d.el.style.top) };
+      } else {
+        const r = d.el.getBoundingClientRect();
+        d.ghost.style.transition = "transform .2s ease";
+        d.ghost.style.transform = `translate3d(${r.left - parseFloat(d.ghost.style.left)}px, ${r.top - parseFloat(d.ghost.style.top)}px, 0)`;
+        setTimeout(() => { d.ghost.remove(); d.el.classList.remove("is-placeholder"); }, 200);
+      }
+    }
+    cancelDrag();
+  }
+
+  function cancelDrag() {
+    if (!drag) return;
+    clearTimeout(drag.timer);
+    if (drag.ghost && !drag.active) drag.ghost.remove();
+    drag = null;
+    state.dragging = false;
+    document.body.classList.remove("is-dragging");
+    document.removeEventListener("pointermove", onPointerMove);
+    document.removeEventListener("pointerup", onPointerUp);
+    document.removeEventListener("pointercancel", onPointerUp);
+  }
+
+  main.addEventListener("pointerdown", onPointerDown);
+  // a drag must not also open the folder / toggle the photo
+  main.addEventListener("click", (e) => { if (swallowClick) { e.preventDefault(); e.stopPropagation(); swallowClick = false; } }, true);
 
   /* ---------- events ---------- */
   main.addEventListener("click", (e) => {
@@ -512,6 +788,7 @@
       setPageWidth();
       const c = masonryCols(), m = isMobile();
       if (c !== lastCols || m !== lastMobile) { lastCols = c; lastMobile = m; render({ keepScroll: true }); }
+      else if (route().name === "home" && state.view === "grid" && !state.dragging) layoutFolders();
     }, 120);
   });
 

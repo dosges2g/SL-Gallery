@@ -5,30 +5,34 @@
    ========================================================= */
 
 /* Two fonts only: Liberator (titles) and Roboto Mono (texts).
-   If Liberator can't load, Roboto Mono bold takes its place, scaled
-   down ("Liberator Fallback") so titles keep the same width. */
+   Files in /fonts. Each block lists the formats it accepts; the browser
+   uses the first one it finds. If Liberator can't load, Roboto Mono bold
+   takes its place, scaled down ("Liberator Fallback") to keep the widths. */
 @font-face {
   font-family: "Liberator";
   src: url("../fonts/Liberator-Medium.woff2") format("woff2"),
-       url("../fonts/Liberator-Medium.woff") format("woff");
+       url("../fonts/Liberator-Medium.otf") format("opentype");
   font-weight: 400 800;
   font-display: swap;
 }
 @font-face {
   font-family: "Roboto Mono";
-  src: url("../fonts/roboto-mono-400.woff2") format("woff2");
+  src: url("../fonts/RobotoMono-Regular.ttf") format("truetype"),
+       url("../fonts/roboto-mono-400.woff2") format("woff2");
   font-weight: 400;
   font-display: swap;
 }
 @font-face {
   font-family: "Roboto Mono";
-  src: url("../fonts/roboto-mono-700.woff2") format("woff2");
-  font-weight: 700;
+  src: url("../fonts/RobotoMono-SemiBold.ttf") format("truetype"),
+       url("../fonts/roboto-mono-700.woff2") format("woff2");
+  font-weight: 600 700;
   font-display: swap;
 }
 @font-face {
   font-family: "Liberator Fallback";
-  src: url("../fonts/roboto-mono-700.woff2") format("woff2");
+  src: url("../fonts/RobotoMono-SemiBold.ttf") format("truetype"),
+       url("../fonts/roboto-mono-700.woff2") format("woff2");
   font-weight: 400 800;
   size-adjust: 77%;
   font-display: swap;
@@ -73,6 +77,7 @@
 
   /* components */
   --folder-w: calc(var(--cw) * .78);
+  --wm-w: calc(var(--cw) * 2.8);         /* Skinny Louie watermark on the home */
   --rows-indent: calc(var(--cw) * .3);
   --row-h: calc(var(--cw) * .47);
   --row-gap: calc(var(--cw) * .063);
@@ -102,6 +107,7 @@
     --icon-sm: max(16px, calc(var(--cw) * .2));
 
     --folder-w: calc(var(--cw) * .74);
+    --wm-w: calc(var(--cw) * 3.6);
     --rows-indent: 0px;
     --row-h: calc(var(--cw) * .56);
     --row-gap: calc(var(--cw) * .07);
@@ -267,10 +273,29 @@ svg { display: block; fill: currentColor; }
 .folder-svg .f-front { fill: #9b292c; }
 .folder-svg path { stroke: #000; stroke-width: 6; stroke-linejoin: round; }
 
-/* ---------- home: scattered folders ---------- */
-.folders { position: relative; }
+/* ---------- home: watermark + scattered folders ---------- */
+.watermark {
+  position: fixed;
+  left: 50%;
+  top: calc(var(--ch) + (100vh - var(--ch)) / 2);   /* centre of the area under the header */
+  top: calc(var(--ch) + (100dvh - var(--ch)) / 2);
+  width: var(--wm-w);
+  height: auto;
+  transform: translate(-50%, -50%);
+  opacity: .3;
+  z-index: 0;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+.folders { position: relative; z-index: 1; visibility: hidden; }
+.folders.is-ready { visibility: visible; }
 .folder {
   position: absolute;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-user-drag: none;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -289,6 +314,7 @@ svg { display: block; fill: currentColor; }
 @media (hover: hover) {
   .folder:hover .folder__icon { transform: translateY(-4px) rotate(-3deg); }
 }
+.folder.is-dragging .folder__icon { transform: scale(1.08) rotate(-6deg); }
 
 /* ---------- list rows (folders + photos) ---------- */
 .rows {
@@ -368,7 +394,20 @@ svg { display: block; fill: currentColor; }
   cursor: pointer;
   overflow: hidden;
 }
-.tile img { width: 100%; height: auto; opacity: 0; transition: opacity .35s ease; }
+.tile img { width: 100%; height: auto; opacity: 0; transition: opacity .35s ease; -webkit-user-drag: none; }
+.masonry .tile { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.tile.is-placeholder { opacity: .25; }
+.tile--ghost {
+  position: fixed;
+  z-index: 60;
+  margin: 0;
+  pointer-events: none;
+  border-color: var(--red);
+  will-change: transform;
+}
+.tile--ghost img { opacity: 1; }
+body.is-dragging { user-select: none; -webkit-user-select: none; }
+body.is-dragging .tile__ov { opacity: 0 !important; visibility: hidden !important; }
 .tile img.is-loaded { opacity: 1; }
 
 .tile__ov {
@@ -495,6 +534,55 @@ svg { display: block; fill: currentColor; }
   .btn--big { font-size: calc(var(--cw) * .2); padding: .6em 1.4em .5em; }
   .modal__status { font-size: 11px; margin-top: 14px; }
 }
+
+/* ---------- hand cursor (js/cursor.js, desktop only) ---------- */
+html.has-hand,
+html.has-hand * { cursor: none !important; }
+html.has-hand input:not([type="file"]):not([type="button"]):not([type="submit"]):not([type="checkbox"]):not([type="radio"]),
+html.has-hand textarea { cursor: text !important; }
+
+.hand {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 10000;
+  pointer-events: none;
+  opacity: 0;
+  will-change: transform;
+}
+.hand.is-on { opacity: 1; }
+.hand.is-text { opacity: 0; }
+.hand__pointer {
+  display: block;
+  width: 32px;                      /* cursor size */
+  max-width: none;
+  height: auto;
+  margin: -8.5px 0 0 -2px;           /* puts the fingertip on the click point */
+  transform-origin: 2px 8.5px;       /* grows from the fingertip */
+  transition: transform .18s ease;
+}
+.hand.is-hover .hand__pointer { transform: scale(1.12); }
+.hand.is-down .hand__pointer { transform: scale(.94); }
+.hand.is-hover.is-down .hand__pointer { transform: scale(1.05); }
+
+/* open hand (img/grab.svg) over photos, grabbing hand (img/grabbing.svg) while
+   dragging — both centred on the pointer */
+.hand__open,
+.hand__grab {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 34px;                      /* grabbing cursor size */
+  max-width: none;                  /* the general img rule would shrink it to 0 here */
+  height: auto;
+  translate: -50% -50%;
+  display: none;
+}
+.hand.is-grab .hand__pointer,
+.hand.is-grabbing .hand__pointer,
+.hand.is-grabbing .hand__open { display: none; }
+.hand.is-grab:not(.is-grabbing) .hand__open,
+.hand.is-grabbing .hand__grab { display: block; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }

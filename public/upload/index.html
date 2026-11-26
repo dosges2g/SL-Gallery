@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="robots" content="noindex, nofollow">
-  <title>Upload · Louie's Gallery</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23911927' d='M12 21.6 3.4 13A5.6 5.6 0 0 1 12 5.7a5.6 5.6 0 0 1 8.6 7.3z'/%3E%3C/svg%3E">
+  <title>Louie's Gallery</title>
+  <link rel="icon" href="/img/favicon.png" type="image/png">
   <link rel="stylesheet" href="../css/styles.css">
   <link rel="stylesheet" href="../css/upload.css">
 </head>
@@ -39,7 +39,7 @@
     <!-- uploader -->
     <section id="app" hidden>
       <div class="up-step">
-        <h2 class="up-h"><span>1</span>CHOOSE THE DAY</h2>
+        <h2 class="up-h"><span>1</span>CHOOSE THE DATE</h2>
         <div class="up-day">
           <input class="pill mono up-date" type="date" id="day">
           <div class="up-chips" id="chips"></div>
@@ -51,7 +51,7 @@
         <label class="drop" id="drop">
           <input type="file" id="files" multiple accept="image/jpeg,image/png,image/webp">
           <strong>DROP PHOTOS HERE</strong>
-          <span class="mono">or click to choose · JPG, PNG or WEBP</span>
+          <span class="mono">or click to choose from your device <br> [JPG, PNG or WEBP files only]</span>
         </label>
         <div class="queue-head" id="queue-head" hidden>
           <p class="mono" id="queue-summary"></p>
@@ -61,18 +61,19 @@
       </div>
 
       <div class="up-step">
-        <h2 class="up-h"><span>3</span>ALREADY ONLINE · <em id="count">0</em> PHOTOS</h2>
-        <p class="mono up-note">Hover a photo and press ✕ to delete it.</p>
+        <h2 class="up-h"><span>3</span>ALREADY ONLINE: <em id="count">0</em> PHOTOS</h2>
+        <p class="mono up-note">Hover a photo and press X to delete it.</p>
         <div class="up-grid" id="existing"></div>
       </div>
 
       <div class="up-foot">
-        <button class="btn btn--line" type="button" id="emails">DOWNLOAD EMAILS (CSV)</button>
+        <button class="btn btn--line" type="button" id="emails">DOWNLOAD CLIENTS EMAILS</button>
         <button class="btn btn--line" type="button" id="logout">LOG OUT</button>
       </div>
     </section>
   </main>
 
   <script src="../js/upload.js"></script>
+  <script src="../js/cursor.js"></script>
 </body>
 </html>
