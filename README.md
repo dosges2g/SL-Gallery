@@ -28,10 +28,12 @@ functions/              → el "servidor" (Cloudflare lo ejecuta solo)
   api/email.js          → descarga el CSV de emails
   api/request-zip.js    → guarda el email y envía el correo con el enlace
   download/[id].js      → el enlace del correo: genera el zip al vuelo
+  api/email-preview.js  → vista previa del email (solo en local, con EMAIL_PREVIEW=1)
   api/auth.js           → comprueba la contraseña
   media/[[path]].js     → sirve las fotos desde R2
 lib/helpers.js
 lib/zip.js              → construye el zip juntando las fotos de R2
+lib/email.js            → diseño del email de descarga
 wrangler.toml           → conecta la web con el bucket R2
 ```
 
@@ -101,22 +103,26 @@ Por defecto, cada foto pasa por `/media/...`. Eso funciona, pero cada imagen cue
 
 Con esto, las fotos se sirven desde la caché de Cloudflare, sin límite de peticiones y sin coste por descarga.
 
-### 8. Correo con el enlace de descarga (Resend, gratis)
-Cuando alguien pulsa **Download all** y deja su email, recibe un correo desde `noreply@…` con un enlace a un zip de sus favoritas. El zip no se guarda: Cloudflare lo genera al abrir el enlace juntando las fotos de R2, así que no ocupa espacio. Para que se envíen los correos:
+### 8. Correo con el enlace de descarga
+Cuando alguien pulsa **Download all** y deja su email, recibe un correo con un enlace a un zip de sus favoritas. El zip no se guarda: Cloudflare lo genera al abrir el enlace juntando las fotos de R2, así que no ocupa espacio.
 
-1. Crea una cuenta gratuita en **resend.com**.
-2. **Domains → Add domain**. Usa el dominio desde el que saldrá el correo, por ejemplo `skinnylouie.com`. Si no quieres tocar el dominio principal, usa un subdominio como `mail.skinnylouie.com`.
-3. Resend te da unos registros DNS. Añádelos en Cloudflare → el dominio → **DNS → Records**, o donde esté gestionado el dominio, y espera a que Resend lo marque como **Verified**.
-4. **API Keys → Create API key** (permiso *Sending access*) y cópiala.
-5. En el proyecto de Pages: **Settings → Variables and Secrets** y añade dos secretos:
-   - `RESEND_API_KEY` → la clave del paso 4
-   - `MAIL_FROM` → `Louie's Gallery <noreply@skinnylouie.com>` (con tu dominio verificado)
-   - (opcional) `SITE_URL` → `https://gallery.skinnylouie.com`, si quieres que los enlaces usen siempre ese dominio
-6. Ve a **Deployments → ⋯ → Retry deployment**.
+**Opción A: Gmail / Google Workspace (la que usamos, desde marketing@skinnylouieburgers.com)**
+1. En la cuenta marketing@: activar la **verificación en 2 pasos** (myaccount.google.com → Seguridad).
+2. Crear una **contraseña de aplicación** en myaccount.google.com/apppasswords, con el nombre "Louie's Gallery". Son 16 letras y Google solo las enseña una vez.
+3. En el proyecto de Pages: **Settings → Variables and Secrets**, añadir como *Secret*:
+   - `SMTP_USER` → `marketing@skinnylouieburgers.com`
+   - `SMTP_PASSWORD` → la contraseña de aplicación (con o sin espacios)
+   - (opcional) `MAIL_FROM` → `Louie's Gallery <marketing@skinnylouieburgers.com>`. Es lo que sale por defecto.
+4. **Deployments → ⋯ → Retry deployment**.
+
+Límite: unos 2.000 correos al día. Cada correo enviado queda en la carpeta "Enviados" de marketing@. Si alguien cambia la contraseña normal de esa cuenta, Google anula la contraseña de aplicación y hay que crear otra (paso 2 y 3).
+
+**Opción B: Resend**
+Hay que verificar el dominio en resend.com (registros DNS) y añadir los secretos `RESEND_API_KEY` y `MAIL_FROM`. Si están las dos opciones configuradas, se usa la A.
 
 Cómo se comporta:
-- **Límites del plan gratuito de Resend:** 100 correos al día y 3.000 al mes. Si un día se supera el límite, o Resend falla, la descarga del zip empieza directamente en el navegador, así que nadie se queda sin sus fotos.
-- **Mientras no configures Resend:** pasa lo mismo, la descarga empieza al momento. Así funciona también en local.
+- **Si falla el envío** (límite superado, contraseña anulada…), la descarga del zip empieza directamente en el navegador, así que nadie se queda sin sus fotos.
+- **Mientras no configures el correo:** pasa lo mismo, la descarga empieza al momento. Así funciona también en local.
 - **Enlaces:** caducan a los 30 días.
 - **Tamaño del zip:** como máximo 150 fotos por zip.
 - **Fotos antiguas:** solo entran en el zip del servidor las fotos subidas con esta versión, porque al subirlas se calcula su "huella" (CRC). Si alguien elige fotos subidas antes, el zip se genera en su navegador como antes. Antes del evento, borra las fotos de prueba y súbelas de nuevo.
@@ -145,3 +151,5 @@ printf "UPLOAD_USER=skinny\nUPLOAD_PASSWORD=prueba\n" > .dev.vars
 wrangler pages dev
 ```
 Abre http://localhost:8788 (galería) y http://localhost:8788/upload (subida).
+
+Para ver el email de descarga en el navegador, añade `EMAIL_PREVIEW=1` a `.dev.vars`, reinicia y abre http://localhost:8788/api/email-preview (opciones: `?n=10` fotos, `?day=2026-11-02`, `?text=1` para la versión de texto). En Cloudflare no se pone esa variable, así que esa página no existe online.

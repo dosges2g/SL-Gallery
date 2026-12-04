@@ -1,12 +1,13 @@
 // POST /api/request-zip {email, keys: ["2026-11-02/PHOTO.jpg", ...]}
 // 1. saves the email (CSV in /upload)
 // 2. saves a download request in R2 (zips/<id>.json, valid 30 days)
-// 3. emails the download link from noreply@… via Resend
+// 3. emails the download link (Gmail/Workspace SMTP or Resend, see lib/mail.js)
 //    → {sent: true}
 // If email isn't configured or can't be sent, it returns the link so the
 // download starts right away: → {sent: false, link}
 import { json, missingBucket } from "../../lib/helpers.js";
 import { emailHTML, emailText } from "../../lib/email.js";
+import { sendMail } from "../../lib/mail.js";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const KEY_RE = /^[^/]+\/[^/]+$/;
@@ -54,26 +55,16 @@ export async function onRequestPost({ request, env }) {
   const base = (env.SITE_URL || new URL(request.url).origin).replace(/\/+$/, "");
   const link = `${base}/download/${id}`;
 
-  if (!env.RESEND_API_KEY || !env.MAIL_FROM) return json({ sent: false, reason: "email-not-configured", link });
-
   try {
-    const res = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: { authorization: `Bearer ${env.RESEND_API_KEY}`, "content-type": "application/json" },
-      body: JSON.stringify({
-        from: env.MAIL_FROM,
-        to: [email],
-        subject: "Your pics from Louie's Gallery are ready",
-        html: emailHTML({ link, base, files: found, expires }),
-        text: emailText({ link, base, files: found, expires })
-      })
+    const status = await sendMail(env, {
+      to: email,
+      subject: "Your pics from Louie's Gallery are ready",
+      html: emailHTML({ link, base, files: found, expires }),
+      text: emailText({ link, base, files: found, expires })
     });
-    if (!res.ok) {
-      console.error("Resend error", res.status, await res.text());
-      return json({ sent: false, reason: "send-failed", link });
-    }
+    if (status === "not-configured") return json({ sent: false, reason: "email-not-configured", link });
   } catch (e) {
-    console.error(e);
+    console.error("Email error:", e && e.message);
     return json({ sent: false, reason: "send-failed", link });
   }
   return json({ sent: true });
