@@ -1,5 +1,5 @@
 window.GALLERY_CONFIG = {
-  mediaBase: "https://fotos.skinnylouiegallery.com",
+  mediaBase: "https://photos.skinnylouiegallery.com",
 
   // Nombre del zip que se te descarga al clickar en "Download all"
   zipName: "louies-gallery-favs.zip",
